@@ -39,6 +39,7 @@ func panelSummary(record memory.MemoryRecord) map[string]any {
 	return map[string]any{"record_id": record.BlockID, "revision_id": record.RevisionID,
 		"revision_of": record.RevisionOf, "title": record.Title, "preview": string(preview),
 		"kind": record.Kind, "status": record.Status, "recorded_at": record.RecordedAt,
+		"verification_status": record.VerificationStatus, "test_status": record.Metadata["test_status"],
 		"logical_block_id": blockID, "tags": record.Tags, "authority": record.Authority,
 		"duplicate_cluster_id": record.DuplicateClusterID, "labeled": labeled}
 }

@@ -24,6 +24,28 @@ type DecisionJournalReceipt struct {
 	Replayed   bool   `json:"replayed"`
 }
 
+func (index *Index) RecentLearningDecisions(ctx context.Context, limit int) ([]string, error) {
+	if limit < 1 || limit > 50 {
+		return nil, errors.New("learning history limit must be 1..50")
+	}
+	rows, err := index.db.QueryContext(ctx, `SELECT json_extract(payload_json,'$.payload.decision_id') FROM usage
+		WHERE workspace_id=? AND outcome='memory_decision' AND json_extract(payload_json,'$.payload.profile_id')=?
+		ORDER BY id DESC LIMIT ?`, index.workspaceID, index.profileID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 type decisionJournalQueryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }

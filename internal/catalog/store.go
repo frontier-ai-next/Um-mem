@@ -47,6 +47,7 @@ type BlockState struct {
 }
 
 type CreateOptions struct {
+	WrapLeaf           *BlockState
 	BackendPartitionID string
 	Actor              string
 	Reason             string
@@ -424,6 +425,30 @@ func (store *Store) CreateBlock(ctx context.Context, block memory.Block, options
 		) VALUES(?,?,?,?,'active',1,?,?,?,?,?)`, block.BlockID, store.workspaceID, store.profileID,
 			block.ParentID, protected, options.BackendPartitionID, payload, stamp, stamp); err != nil {
 			return err
+		}
+		if leaf := options.WrapLeaf; leaf != nil {
+			if !block.IndexOnly || leaf.Block.IndexOnly || !leaf.Block.AgentWritable || leaf.Block.ParentID != block.ParentID ||
+				leaf.WorkspaceID != store.workspaceID || leaf.ProfileID != store.profileID {
+				return errors.New("invalid topic expansion")
+			}
+			moved := leaf.Block
+			moved.ParentID = block.BlockID
+			body, err := canonical(moved)
+			if err != nil {
+				return err
+			}
+			result, err := conn.ExecContext(ctx, `UPDATE topology_blocks SET parent_id=?,payload_json=?,revision=revision+1,updated_at=?
+				WHERE block_id=? AND workspace_id=? AND profile_id=? AND parent_id=? AND revision=? AND protected=0 AND status='active'`,
+				block.BlockID, body, stamp, moved.BlockID, store.workspaceID, store.profileID, block.ParentID, leaf.Revision)
+			if err != nil {
+				return err
+			}
+			n, err := result.RowsAffected()
+			if err != nil || n != 1 {
+				return errors.New("topic changed during expansion")
+			}
+			return store.mutationTx(ctx, conn, revision, "grow_topic", options.Actor, options.Reason,
+				[]string{block.BlockID, moved.BlockID}, map[string]string{"parent_id": block.ParentID}, []memory.Block{block, moved})
 		}
 		return store.mutationTx(ctx, conn, revision, "create_block", options.Actor, options.Reason,
 			[]string{block.BlockID}, map[string]string{"parent_id": block.ParentID}, block)

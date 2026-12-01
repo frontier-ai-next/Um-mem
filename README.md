@@ -11,6 +11,34 @@ The OpenCode adapter remains TypeScript, and the local panel remains
 JavaScript. Each `(workspace, profile)` has its own logical tree and records.
 Sessions and tasks further narrow candidate recall and active focus.
 
+## Agent learning
+
+Use `agent-topics` with `{"path":["Sensors","Calibration"],"grow":true}` to develop
+a topic containing records. Its original writable block and native partition keep
+their identities. The earlier path continues to accept records. Existing
+revision-checked split and merge operations can reorganize the resulting tree.
+
+A host records a decision **before** sending an action. Alongside the normal
+`record-decision` fields it can supply `profile_id`, `intent`, `selection_reasons`
+(keyed by selected memory ID), and a `prediction`. The latter names a retained
+note and revision, a JSON key path, an operator (`equals`, `increases`, or
+`decreases`), and the host observation's stream, sequence and producer.
+`equals` takes the expected scalar encoded as `expected_json`.
+
+After dispatch the host records actual use with `record-usage`, then calls
+`complete-decision --request-file FILE` with the decision ID, evidence refs and
+the before/after snapshots. Each snapshot supplies the original JSON bytes as a
+string, its evidence ref and SHA-256, stream and sequence. Only hosts supply
+measurements. The runtime checks the declared field, retains the result in the
+note's topic and links the evidence to that revision. Missing or incomparable
+measurements yield an inconclusive result. Replaying a completed decision reuses
+the receipt. A matched prediction establishes what happened in that episode.
+General procedures still require the regular promotion and attribution checks.
+
+`learning-turns` and the atlas context view show delivered records, declared
+reasons for selecting them, actual application events and observed outcomes.
+The atlas can filter records by type, verification and individual test outcome.
+
 ## Install
 
 Download the launchers from the public release, then install the verified Go binaries:

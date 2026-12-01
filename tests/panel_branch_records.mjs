@@ -84,3 +84,8 @@ assert.deepEqual(panelPreferences(JSON.parse(JSON.stringify(prefs))),prefs);
 assert.equal('records' in prefs,false);assert.equal('draft' in prefs,false);
 assert.deepEqual(panelPreferences({recordStatus:[],recordKind:{},recordSort:'wrong',blockQuery:12,mode:'wrong'}),panelPreferences(null));
 console.log('Sort and preferences: global date order, time zones, stable ties, missing dates, reload validation — passed.');
+
+const samples=[{record_id:'a',kind:'hypothesis',status:'candidate'},{record_id:'b',kind:'prediction-result',test_status:'contradicted'},
+  {record_id:'c',kind:'observation',verification_status:'verified'}];
+assert.deepEqual(filterRecords(samples,{status:'test:contradicted'}).map(r=>r.record_id),['b']);
+assert.deepEqual(filterRecords(samples,{status:'proof:verified'}).map(r=>r.record_id),['c']);

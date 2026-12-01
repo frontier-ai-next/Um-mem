@@ -253,6 +253,10 @@ func (panel *Panel) Handle(writer http.ResponseWriter, request *http.Request, se
 		var payload map[string]any
 		var err error
 		switch {
+		case request.Method == http.MethodGet && path == "/panel/api/learning-turns":
+			var turns []engine.LearningTurn
+			turns, err = panel.selected.LearningTurns(request.Context(), 20)
+			payload = map[string]any{"turns": turns}
 		case request.Method == http.MethodGet && path == "/panel/api/snapshot":
 			payload, err = panel.snapshot(request.Context(), server, query.Get("scope"), query.Get("scope_id"))
 		case request.Method == http.MethodGet && path == "/panel/api/harness-context":

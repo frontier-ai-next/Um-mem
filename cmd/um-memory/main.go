@@ -140,6 +140,8 @@ const usageText = `um-memory — локальный рантайм памяти 
   reconcile [--dry-run|--apply]           повтор нативных проекций
   dashboard [--no-browser|--stop]         локальная панель
   agent-topics --request-file FILE       поиск или создание смысловой ветки
+  complete-decision --request-file FILE  сопоставить прогноз с наблюдением
+  learning-turns                         решения, применение записей и измеренные исходы
   install-mcp --host claude|codex|hermes  регистрация MCP-сервера
   mcp-status --host <h>
   profile-report | operator-report | observe-runtime-cost | rebuild-indexes
@@ -158,7 +160,7 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	}
 	command := args[0]
 	switch command {
-	case "dsh-focus", "agent-topics":
+	case "dsh-focus", "agent-topics", "complete-decision", "learning-turns":
 	case "dashboard", "install-mcp", "mcp-status", "catalog", "health", "profile-report", "rebuild-indexes", "block-map", "memory-map", "obsidian-export", "export-obsidian", "expand-block", "navigation-envelope", "prospective-create", "prospective-get", "prospective-transition", "prospective-apply", "prospective-candidates", "prospective-intervention", "prospective-telemetry", "record-decision", "record-usage", "decision-trace", "record-outcome-credit", "outcome-credits", "operator-report", "observe-runtime-cost", "explain-recall", "deep-read", "erase", "pending-topology-evolutions", "abort-topology-evolution", "resume-topology-evolution", "split-block", "merge-blocks", "observe-maintenance", "add-edge", "export-graph", "create-block", "amend-block", "convert-block-to-index", "protect-block", "repair-protected-block-parent", "archive-block", "expire-due-blocks", "revive-block", "archive-session-block", "revive-session-block", "set-session-block-expiry", "move-block", "delete-block", "forget", "deprecate", "rollback", "amend", "verification-subject", "promote", "consolidate-observations", "commit-working-checkpoint", "remember-candidate", "operation-status", "projection-barrier", "put-root", "put-successor", "read-record", "recall", "recent", "list-records", "neighbors", "auto-link", "memory-stats", "stable-id", "promotion-candidates", "contradictions", "consolidation", "export-jsonl", "import-jsonl", "approve", "graph-report", "weave-blocks", "purge", "reconcile":
 	default:
 		return fmt.Errorf("unsupported command %q", command)
@@ -375,6 +377,7 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 			Limit int      `json:"limit"`
 			Path  []string `json:"path"`
 			About string   `json:"about"`
+			Grow  bool     `json:"grow"`
 		}
 		if err := readJSONFile(*requestFile, &request); err != nil {
 			return err
@@ -386,7 +389,11 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 			}
 			return encoder.Encode(topics)
 		}
-		topic, err := selected.EnsureAgentTopic(ctx, request.Path, request.About)
+		ensure := selected.EnsureAgentTopic
+		if request.Grow {
+			ensure = selected.GrowAgentTopic
+		}
+		topic, err := ensure(ctx, request.Path, request.About)
 		if err != nil {
 			return err
 		}
@@ -432,6 +439,22 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 			return err
 		}
 		return encoder.Encode(result)
+	case "learning-turns":
+		turns, err := selected.LearningTurns(ctx, 20)
+		if err != nil {
+			return err
+		}
+		return encoder.Encode(turns)
+	case "complete-decision":
+		var completion engine.CompleteDecisionRequest
+		if err := readJSONFile(*requestFile, &completion); err != nil {
+			return err
+		}
+		outcome, err := selected.CompleteDecision(ctx, completion)
+		if err != nil {
+			return err
+		}
+		return encoder.Encode(outcome)
 	case "record-decision":
 		var event memory.MemoryDecisionEvent
 		if err := readJSONFile(*requestFile, &event); err != nil {

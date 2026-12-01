@@ -10,8 +10,10 @@ const state = {snapshot:null, records:[], browseRecords:[], block:'', cursor:'',
   transform:{x:0,y:0,k:1}, source:null, refreshing:false, pending:false, detailRequest:0,
   searchRequest:0, toastTimer:0, selectedTopic:'', fitNeeded:true, stopped:false, viewport:{width:0,height:0}};
 const statusNames = {candidate:'Не проверено',accepted:'Подтверждено',active:'Действует',
+  'proof:verified':'Подтверждено проверкой','test:supported':'Прогноз подтвердился','test:contradicted':'Прогноз опровергнут','test:inconclusive':'Для проверки мало данных',
   retracted:'Отозвано',superseded:'Заменено',deprecated:'Устарело',expired:'Срок истёк',quarantined:'Карантин'};
 const kindNames = {observation:'Наблюдение',project_fact:'Факт о проекте',procedure:'Процедура',
+  question:'Вопрос',plan:'План',hypothesis:'Гипотеза',reference:'Справочник','prediction-result':'Проверка прогноза',
   rule:'Рабочее правило',lesson:'Урок',fact:'Факт',memory:'Запись',finding:'Результат исследования',research:'Исследование',report:'Отчёт',source_card:'Карточка источника',session_checkpoint:'Итог сессии',
   episode:'Эпизод',decision:'Решение',preference:'Предпочтение',task:'Задача',idea:'Идея',
   note:'Заметка',tool_output:'Результат действия',source_excerpt:'Цитата источника'};
@@ -461,14 +463,45 @@ async function refreshHarnessContext(){
   const container=$('harness-turns');
   if(state.view!=='context')return;
   try{
-    const {turns}=await api('api/harness-context');
+    const [{turns},{turns:decisions}]=await Promise.all([api('api/harness-context'),api('api/learning-turns')]);
     if(state.view!=='context')return;
-    const signature=JSON.stringify(turns);
+    const signature=JSON.stringify([turns,decisions]);
     if(signature===lastHarnessContext)return;
     lastHarnessContext=signature;
     const open=new Set([...container.querySelectorAll('details[open]')].map(node=>node.dataset.turn));
     container.replaceChildren();
-    if(!turns.length)container.append(element('p','empty','В этом пространстве пока нет записанных ходов Harness.'));
+    if(!turns.length&&!decisions.length)container.append(element('p','empty','В этом пространстве пока нет записанных ходов.'));
+    for(const {decision,usage,outcomes} of decisions){
+      const item=element('details','harness-turn');item.dataset.turn=decision.decision_id;
+      item.open=open.has(item.dataset.turn);
+      item.append(element('summary','',decision.intent||decision.task_signature));
+      const body=element('div','harness-turn-body');
+      const readTitles=[];
+      for(const id of decision.candidate_ids||[]){
+        const applied=usage.some(u=>u.memory_id===id&&u.usage_type==='applied');
+        const label=applied?'Применена':decision.selected_candidate_ids.includes(id)?'Выбрана':'Показана';
+        const row=element('div','harness-hit');
+        const link=button(label+' · '+id,'text-button',()=>openRecord(id));
+        row.append(link);
+        readTitles.push(async()=>{try{const {record}=await api('api/record?id='+encodeURIComponent(id));
+          if(record.title)link.textContent=label+' · '+record.title;
+        }catch{/* The retained decision still identifies an unavailable record. */}});
+        if(decision.selection_reasons?.[id])row.append(element('p','',decision.selection_reasons[id]));
+        body.append(row);
+      }
+      if(decision.prediction){const p=decision.prediction;
+        body.append(element('p','metadata','Прогноз до действия · '+p.path.join('.')+' '+p.operator+' '+(p.expected_json||'')),
+          button('Гипотеза','text-button',()=>openRecord(p.note)));
+      }
+      for(const o of outcomes){body.append(element('p','',o.reason));
+        for(const ref of o.evidence_refs||[])body.append(element('small','metadata',ref.ref_id+' '));
+      }
+      if(!outcomes.length)body.append(element('p','metadata','Результат ещё не получен.'));
+      item.append(body);container.append(item);
+      let loaded=false;
+      const load=()=>{if(item.open&&!loaded){loaded=true;void Promise.all(readTitles.map(read=>read()));}};
+      item.addEventListener('toggle',load);load();
+    }
     for(const [index,turn] of turns.entries()){
       const item=element('details','harness-turn');item.dataset.turn=turn.id;
       item.open=open.has(turn.id)||(!open.size&&index===0);

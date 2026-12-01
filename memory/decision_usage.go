@@ -3,6 +3,7 @@ package memory
 import (
 	"encoding/hex"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -12,25 +13,29 @@ import (
 )
 
 type MemoryDecisionEvent struct {
-	DecisionID              string        `json:"decision_id"`
-	WorkspaceID             string        `json:"workspace_id"`
-	RunID                   string        `json:"run_id"`
-	TaskSignature           string        `json:"task_signature"`
-	ActionTraceID           string        `json:"action_trace_id"`
-	Action                  string        `json:"action"`
-	CanonicalSnapshotSHA256 string        `json:"canonical_snapshot_sha256"`
-	ContextSnapshotSHA256   string        `json:"context_snapshot_sha256"`
-	LiveStateSnapshotSHA256 string        `json:"live_state_snapshot_sha256"`
-	LiveTrigger             string        `json:"live_trigger"`
-	CandidateIDs            []string      `json:"candidate_ids"`
-	SelectedCandidateIDs    []string      `json:"selected_candidate_ids"`
-	PolicyRevision          string        `json:"policy_revision"`
-	CatalogRevision         string        `json:"catalog_revision"`
-	CostTokens              int           `json:"cost_tokens"`
-	CostLatencyMS           int           `json:"cost_latency_ms"`
-	DownstreamOutcome       string        `json:"downstream_outcome"`
-	EvidenceRefs            []EvidenceRef `json:"evidence_refs"`
-	CreatedAt               string        `json:"created_at"`
+	ProfileID               string            `json:"profile_id,omitempty"`
+	Intent                  string            `json:"intent,omitempty"`
+	Reasons                 map[string]string `json:"selection_reasons,omitempty"`
+	Prediction              *Prediction       `json:"prediction,omitempty"`
+	DecisionID              string            `json:"decision_id"`
+	WorkspaceID             string            `json:"workspace_id"`
+	RunID                   string            `json:"run_id"`
+	TaskSignature           string            `json:"task_signature"`
+	ActionTraceID           string            `json:"action_trace_id"`
+	Action                  string            `json:"action"`
+	CanonicalSnapshotSHA256 string            `json:"canonical_snapshot_sha256"`
+	ContextSnapshotSHA256   string            `json:"context_snapshot_sha256"`
+	LiveStateSnapshotSHA256 string            `json:"live_state_snapshot_sha256"`
+	LiveTrigger             string            `json:"live_trigger"`
+	CandidateIDs            []string          `json:"candidate_ids"`
+	SelectedCandidateIDs    []string          `json:"selected_candidate_ids"`
+	PolicyRevision          string            `json:"policy_revision"`
+	CatalogRevision         string            `json:"catalog_revision"`
+	CostTokens              int               `json:"cost_tokens"`
+	CostLatencyMS           int               `json:"cost_latency_ms"`
+	DownstreamOutcome       string            `json:"downstream_outcome"`
+	EvidenceRefs            []EvidenceRef     `json:"evidence_refs"`
+	CreatedAt               string            `json:"created_at"`
 }
 
 type MemoryUsageEvent struct {
@@ -136,6 +141,22 @@ func (event MemoryDecisionEvent) Normalize() (MemoryDecisionEvent, error) {
 		}
 	}
 	event.EvidenceRefs, err = normalizeDecisionRefs(event.EvidenceRefs)
+	if len(event.Intent) > 2400 {
+		return MemoryDecisionEvent{}, errors.New("decision intent is too long")
+	}
+	for id, why := range event.Reasons {
+		if !available[id] || !slices.Contains(event.SelectedCandidateIDs, id) || strings.TrimSpace(why) == "" || len(why) > 2400 {
+			return MemoryDecisionEvent{}, errors.New("selection reason must describe a selected candidate")
+		}
+	}
+	if len(event.Reasons) == 0 {
+		event.Reasons = nil
+	}
+	if event.Prediction != nil {
+		if err := event.Prediction.Validate(); err != nil {
+			return MemoryDecisionEvent{}, err
+		}
+	}
 	if err != nil {
 		return MemoryDecisionEvent{}, err
 	}

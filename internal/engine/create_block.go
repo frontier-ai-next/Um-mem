@@ -14,6 +14,7 @@ import (
 )
 
 type CreateBlockRequest struct {
+	wrapLeaf    *catalog.BlockState
 	Name        string         `json:"name"`
 	Synopsis    string         `json:"synopsis"`
 	ParentID    string         `json:"parent_id"`
@@ -118,7 +119,7 @@ func (engine *Engine) CreateBlock(ctx context.Context, request CreateBlockReques
 		return nil, err
 	}
 	state, err := opened.CreateBlock(ctx, block, catalog.CreateOptions{BackendPartitionID: partition,
-		Actor: "llm", Reason: reason})
+		Actor: "llm", Reason: reason, WrapLeaf: request.wrapLeaf})
 	if err != nil {
 		return nil, err
 	}

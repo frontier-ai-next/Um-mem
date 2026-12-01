@@ -77,7 +77,10 @@ export function compactTopicTree(tree, visible, selected=[]) {
 export function filterRecords(records, {status='',kind=''}={}) {
   const matches=[], sources=new Map();
   for(const record of records){
-    if(status&&record.status!==status||kind&&record.kind!==kind)continue;
+    if(kind&&record.kind!==kind)continue;
+    if(status==='proof:verified'){if(record.verification_status!=='verified')continue;}
+    else if(status.startsWith('test:')){if(record.kind!=='prediction-result'||record.test_status!==status.slice(5))continue;}
+    else if(status&&record.status!==status)continue;
     if(record.kind!=='source_excerpt'||!record.duplicate_cluster_id){matches.push(record);continue;}
     const key=JSON.stringify([record.logical_block_id,record.status,record.duplicate_cluster_id]);
     const group=sources.get(key);
