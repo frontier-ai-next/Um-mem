@@ -1,6 +1,6 @@
 {
   "name": "@um-mem/cli",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "Install and run the UM-MEM memory engine",
   "bin": {
     "um-memory": "bin/um-memory.js",

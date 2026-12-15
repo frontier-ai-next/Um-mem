@@ -8,10 +8,14 @@ programs. The OpenCode plugin and the browser panel remain JavaScript/TypeScript
 
 The npm launcher requires Node.js 18 or newer. A published package needs a
 matching `v<package version>` release containing verified binaries for your
-operating system and architecture:
+operating system and architecture.
+
+For v0.8.0, use the commands below once the package appears in
+[GitHub Releases](https://github.com/frontier-ai-next/Um-mem/releases).
+For an earlier release, use its matching installation command.
 
 ```console
-npm install -g https://github.com/frontier-ai-next/Um-mem/releases/download/v0.7.1/um-mem-cli-0.7.1.tgz
+npm install -g https://github.com/frontier-ai-next/Um-mem/releases/download/v0.8.0/um-mem-cli-0.8.0.tgz
 um-memory install
 ```
 

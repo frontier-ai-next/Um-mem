@@ -14,8 +14,12 @@ Node.js 18 or newer is required for the launchers. The public release contains
 four prebuilt Go binaries for Windows, Linux and macOS on amd64 and arm64.
 The installer verifies their SHA-256 checksums before activating them.
 
+For v0.8.0, use the commands below once the package appears in
+[GitHub Releases](https://github.com/frontier-ai-next/Um-mem/releases).
+For an earlier release, use its matching installation command.
+
 ```console
-npm install -g https://github.com/frontier-ai-next/Um-mem/releases/download/v0.7.1/um-mem-cli-0.7.1.tgz
+npm install -g https://github.com/frontier-ai-next/Um-mem/releases/download/v0.8.0/um-mem-cli-0.8.0.tgz
 um-memory install
 ```
 

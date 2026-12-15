@@ -13,6 +13,13 @@ Sessions and tasks further narrow candidate recall and active focus.
 
 ## Agent learning
 
+With a host-bound project, the optional [memory_view tool](docs/um-mem/project_views.md)
+lets the agent preview a future prompt, choose a balance between durable notes and
+live search, and revise or undo that choice. Start with `{"action":"inspect"}`.
+Place occasional notes in `on_request` to open them individually or pin them
+for one task. The agent can replay a delivery without one distracting item.
+Without a saved view, existing focus and search behavior stays in place.
+
 Use `agent-topics` with `{"path":["Sensors","Calibration"],"grow":true}` to develop
 a topic containing records. Its original writable block and native partition keep
 their identities. The earlier path continues to accept records. Existing
@@ -41,10 +48,14 @@ The atlas can filter records by type, verification and individual test outcome.
 
 ## Install
 
-Download the launchers from the public release, then install the verified Go binaries:
+Download the launchers from the public release, then install the verified Go binaries.
+
+For v0.8.0, use the commands below once the package appears in
+[GitHub Releases](https://github.com/frontier-ai-next/Um-mem/releases).
+For an earlier release, use its matching installation command.
 
 ```console
-npm install -g https://github.com/frontier-ai-next/Um-mem/releases/download/v0.7.1/um-mem-cli-0.7.1.tgz
+npm install -g https://github.com/frontier-ai-next/Um-mem/releases/download/v0.8.0/um-mem-cli-0.8.0.tgz
 um-memory install
 ```
 
