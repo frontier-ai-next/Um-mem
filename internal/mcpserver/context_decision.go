@@ -112,7 +112,7 @@ func recordContextDecision(ctx context.Context, selected *engine.Engine, plan me
 	actionTraceID := "context:" + decisionID
 	evidence := []memory.EvidenceRef{{RefType: "ledger_event", RefID: "context-decision:" + decisionID,
 		ProducedBy: "harness", ProducerID: "um_mem:context_builder"}}
-	event := memory.MemoryDecisionEvent{DecisionID: decisionID, WorkspaceID: plan.WorkspaceID, RunID: runID,
+	event := memory.MemoryDecisionEvent{DecisionID: decisionID, WorkspaceID: plan.WorkspaceID, ProfileID: plan.ProfileID, RunID: runID,
 		TaskSignature: taskSignature, ActionTraceID: actionTraceID, Action: "recall",
 		CanonicalSnapshotSHA256: canonicalSnapshot, ContextSnapshotSHA256: contextHash,
 		LiveStateSnapshotSHA256: liveHash, LiveTrigger: "context_build", CandidateIDs: candidates,

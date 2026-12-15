@@ -80,8 +80,8 @@ test("native Mnemosyne: pages, hypothesis, correction, focus switch, retraction 
       JSON.stringify({ saved, recalled }));
     assert.equal(recalled.hits[0].kind, "user_preference");
     await call("set_active_mask", { selected_block_ids: [leaf.block_id, distractor.block_id], token_budget: 500, activation_reason: "current smoke task" });
-    const round = async (sessionID) => {
-      const event = { sessionID, system: [], messages: [] };
+    const round = async (sessionID, prompt = "") => {
+      const event = { sessionID, system: [], messages: [{ role: "user", content: [{ type: "text", text: prompt }] }] };
       await hooks.get("context")(event);
       return event.system.map((part) => part.text).join("\n");
     };
@@ -111,6 +111,36 @@ test("native Mnemosyne: pages, hypothesis, correction, focus switch, retraction 
     mask = await call("get_active_mask", {});
     await call("transition_active_mask", { mask_id: mask.mask.mask_id, expected_revision: mask.mask.revision, transition: "deactivate", reason: "task finished" });
     assert.doesNotMatch(await round("native-a"), /B9R|A7K/);
+    const queryNote = await call("remember", { content: "Juniper build code is J9C.", requested_block_id: secondLeaf.block_id });
+    const view = { focus: [{ record_id: saved.memory_id }], search_percent: 50 };
+    const preview = await call("memory_view", { action: "preview", view, query: "Juniper build" });
+    assert.match(preview.rendered_context, /B9R/);
+    assert.match(preview.rendered_context, /J9C/);
+    assert.doesNotMatch(await round("native-b"), /B9R/);
+    await call("memory_view", { action: "apply", view, expected_revision: 0 });
+    const delivered = await round("native-b", "Juniper build");
+    assert.ok(delivered.includes(preview.rendered_context), delivered);
+    assert.doesNotMatch(delivered, /W4P|C5L|A7K/);
+    const inspection = await call("memory_view", { action: "inspect" }, "native-b");
+    const event_id = inspection.recent[0].event_id;
+    const record = inspection.focus.find((ref) => ref.record_id === updated.new_id);
+    assert.ok(record);
+    await call("memory_view", { action: "review", event_id, review: "distracting", record }, "native-b");
+    const comparison = await call("memory_view", { action: "replay", event_id, record }, "native-b");
+    assert.match(comparison.original_context, /B9R/);
+    assert.doesNotMatch(comparison.rendered_context, /B9R/);
+    assert.match(comparison.rendered_context, /J9C/);
+    assert.equal((await call("memory_view", { action: "inspect" })).revision, 1);
+    const optional = { on_request: [{ record_id: saved.memory_id }], search_percent: 50 };
+    await call("memory_view", { action: "apply", view: optional, expected_revision: 1 });
+    assert.doesNotMatch(await round("native-b", "opaque constraint"), /B9R/);
+    const opened = await call("memory_view", { action: "expand", record }, "native-b");
+    assert.match(opened.text, /B9R/);
+    assert.doesNotMatch(await round("native-b", "Juniper build"), /B9R/);
+    await call("forget", { memory_id: queryNote.memory_id, reason: "obsolete" });
+    assert.doesNotMatch(await round("native-b", "Juniper build"), /J9C/);
+    await call("memory_view", { action: "clear", expected_revision: 2 });
+    assert.doesNotMatch(await round("native-b"), /B9R/);
   } finally {
     if (cleanup) await cleanup();
     await new Promise((resolve) => setTimeout(resolve, 2200));

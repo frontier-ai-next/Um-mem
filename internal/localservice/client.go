@@ -247,6 +247,11 @@ func (client *Client) Lease(ctx context.Context, rawSessionID string, lineage Li
 		"task_id": lineage.TaskID, "subtask_id": lineage.SubtaskID, "user_id": lineage.UserID}
 	payload["capabilities"], payload["bootstrap_secret"] = client.capabilities, client.secret
 	response, err := client.post(ctx, "/lease", payload)
+	if err == nil && response["error"] == "local service capabilities mismatch" && client.role == "host_hook" &&
+		len(client.capabilities) > 0 && client.capabilities[0] == "acknowledge_view" {
+		payload["capabilities"] = client.capabilities[1:]
+		response, err = client.post(ctx, "/lease", payload)
+	}
 	if err != nil {
 		return "", nil, err
 	}

@@ -180,6 +180,7 @@ func Open(repoRoot, workspaceID, profileID string) (*Store, error) {
 			return fmt.Errorf("unsupported workspace catalog schema version %d", version)
 		}
 		for _, statement := range []string{
+			projectViewSchema, viewEventSchema,
 			`CREATE INDEX IF NOT EXISTS idx_topology_navigation_order ON topology_blocks(workspace_id,profile_id,parent_id,status,created_at,block_id)`,
 			`CREATE INDEX IF NOT EXISTS idx_topology_edges_src_order ON topology_edges(workspace_id,profile_id,src_id,created_at,edge_id)`,
 			`CREATE INDEX IF NOT EXISTS idx_topology_edges_dst_order ON topology_edges(workspace_id,profile_id,dst_id,created_at,edge_id)`,

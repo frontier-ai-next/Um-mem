@@ -88,9 +88,10 @@ both can still navigate the same passive tree.
 - Use [MCP](interfaces.md#mcp) for portable tools. MCP alone does not establish
   autonomous capture or prompt-time delivery.
 - Use [Claude Code and Codex installers](interfaces.md#installing-host-integrations)
-  for user-level MCP tools plus native hooks. Both have a one-pass same-agent
-  review at `Stop`; Codex also has a bounded prompt read. Verify hooks actually
-  run in the host before expecting records in the atlas.
+  for user-level MCP tools plus native hooks. Codex reads bounded context
+  at prompt time. Its optional `Stop` review requires `UM_MEM_STOP_REVIEW=1`.
+  Claude Code can supply review guidance at `Stop`. Verify hooks actually run
+  in the host before expecting records in the atlas.
 - Use the [Hermes Go hooks](hermes_runtime_integration_user_guide.md)
   to supply bounded context at a host boundary.
 - Use the [Go API](interfaces.md#go-api) inside another host or control

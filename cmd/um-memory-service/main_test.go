@@ -202,6 +202,11 @@ func TestServiceRunPublishesAndClearsRegistry(t *testing.T) {
 	}
 	call := frame("call-1")
 	call["caller_role"], call["session_id"], call["lease"] = "host_hook", "session-1", token
+	call["tool"], call["arguments"] = "acknowledge_view", map[string]any{}
+	if denied := post("call", call); denied["error"] != "local service caller role is not allowed for tool" {
+		t.Fatalf("legacy lease gained a new capability: %+v", denied)
+	}
+	call["request_id"] = "call-2"
 	call["mutation_correlation_id"], call["tool"] = "service-write-1", "remember"
 	call["arguments"] = map[string]any{"content": "Live listener candidate",
 		"requested_block_id": "stable_project_facts", "operation_id": "service-write-1"}

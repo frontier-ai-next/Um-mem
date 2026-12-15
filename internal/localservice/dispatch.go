@@ -152,6 +152,13 @@ func EngineDispatcher(selected *engine.Engine) Dispatcher {
 			result, err = dispatchGetActiveMask(ctx, selected, caller, args)
 		case "resolve_active_mask":
 			result, err = dispatchResolveActiveMask(ctx, selected, caller, args)
+		case "acknowledge_view":
+			if caller.Role != "host_hook" || !validArguments(args, "event_id", "context_hash") {
+				return failure("invalid view receipt")
+			}
+			id, _ := args["event_id"].(string)
+			hash, _ := args["context_hash"].(string)
+			result, err = mcpserver.AcknowledgeView(ctx, selected, caller.Lineage.ProjectID, caller.Lineage.SessionID, id, hash)
 		case "set_active_mask":
 			result, err = dispatchSetActiveMask(ctx, selected, caller, args)
 		case "amend_active_mask":
@@ -634,7 +641,7 @@ func dispatchGetActiveMask(ctx context.Context, selected *engine.Engine, caller 
 }
 
 func dispatchResolveActiveMask(ctx context.Context, selected *engine.Engine, caller Caller, args map[string]any) (map[string]any, error) {
-	if !validArguments(args, "mask_id", "expected_revision", "max_tokens", "scope_chain") {
+	if !validArguments(args, "mask_id", "expected_revision", "max_tokens", "scope_chain", "project_view", "prompt_query") {
 		return nil, errors.New("unknown resolve_active_mask argument")
 	}
 	requested := []string{}

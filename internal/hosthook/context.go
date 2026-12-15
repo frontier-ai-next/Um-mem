@@ -10,8 +10,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/frontier-ai-next/Um-mem/internal/localservice"
+	"github.com/frontier-ai-next/Um-mem/internal/mcpserver"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -33,7 +35,7 @@ func firstRunes(value string, limit int) string {
 	return value
 }
 
-func projectIdentity(workingDir string) (string, error) {
+func ProjectIdentity(workingDir string) (string, error) {
 	root := GitRoot(workingDir)
 	path, err := filepath.Abs(root)
 	if err != nil {
@@ -94,34 +96,50 @@ func ReadCodexPromptContext(ctx context.Context, payload map[string]any, event E
 	if event.EventName != "UserPromptSubmit" {
 		return "", nil
 	}
-	projectID, err := projectIdentity(workingDir)
+	projectID, err := ProjectIdentity(workingDir)
 	if err != nil {
 		return "", err
 	}
 	lineage := localservice.Lineage{WorkspaceID: identity.WorkspaceID,
 		SessionID: event.SessionID, ProjectID: projectID}
 	scope := []string{"project:" + projectID}
+	prompt, _ := payload["prompt"].(string)
+	prompt = firstRunes(strings.TrimSpace(prompt), promptQueryMaxChars)
 	active, err := client.Call(ctx, event.SessionID, lineage, "resolve_active_mask",
-		map[string]any{"max_tokens": promptContextMaxTokens, "scope_chain": scope}, "")
+		map[string]any{"max_tokens": promptContextMaxTokens, "scope_chain": scope, "project_view": true, "prompt_query": prompt}, "")
+	if err == nil && active["error"] == "unknown resolve_active_mask argument" {
+		active, err = client.Call(ctx, event.SessionID, lineage, "resolve_active_mask",
+			map[string]any{"max_tokens": promptContextMaxTokens, "scope_chain": scope}, "")
+	}
 	if err != nil {
 		return "", err
 	}
-	if active["ok"] == true {
-		lease, leaseOK := active["lease"].(map[string]any)
-		if leaseOK {
-			trace, traceOK := lease["trace"].(map[string]any)
-			context, contextOK := lease["rendered_context"].(string)
-			if traceOK && trace["resolution_status"] == "resolved" && contextOK && strings.TrimSpace(context) != "" {
-				return firstRunes(context, promptContextMaxChars), nil
+	// A failed resolution must not silently bypass a saved no-search choice.
+	if active["ok"] != true {
+		return "", errors.New("local service focus read failed")
+	}
+	lease, _ := active["lease"].(map[string]any)
+	trace, traceOK := lease["trace"].(map[string]any)
+	focusText, contextOK := lease["rendered_context"].(string)
+	if !traceOK || trace["mode"] == "project_view" && (!contextOK || trace["resolution_status"] != "resolved") {
+		return "", errors.New("invalid focus response")
+	}
+	if trace["resolution_status"] == "resolved" && contextOK && (trace["mode"] == "project_view" || strings.TrimSpace(focusText) != "") {
+		text := firstRunes(focusText, promptContextMaxChars)
+		if id, _ := trace["event_id"].(string); trace["mode"] == "project_view" && id != "" {
+			if digest, err := mcpserver.RenderedViewHash(text); err == nil {
+				bounded, cancel := context.WithTimeout(ctx, 350*time.Millisecond)
+				_, _ = client.Call(bounded, event.SessionID, lineage, "acknowledge_view", map[string]any{"event_id": id, "context_hash": digest}, "")
+				cancel()
 			}
 		}
+		return text, nil
 	}
-	prompt, ok := payload["prompt"].(string)
-	if !ok || strings.TrimSpace(prompt) == "" {
+	if prompt == "" {
 		return "", nil
 	}
 	result, err := client.Call(ctx, event.SessionID, lineage, "build_context",
-		map[string]any{"query": firstRunes(strings.TrimSpace(prompt), promptQueryMaxChars),
+		map[string]any{"query": prompt,
 			"limit": 4, "max_tokens": promptContextMaxTokens,
 			"include_candidates": true, "scope_chain": scope,
 			"search_all": true, "render_context": false}, "")

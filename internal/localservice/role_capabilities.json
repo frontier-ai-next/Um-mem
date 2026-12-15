@@ -1,5 +1,6 @@
 {
   "host_hook": [
+    "acknowledge_view",
     "build_context",
     "health",
     "observe",

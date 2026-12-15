@@ -107,27 +107,43 @@ func identityFor(selected options, cwd string) (localservice.Identity, error) {
 
 func capture(ctx context.Context, identity localservice.Identity, event hosthook.Event, kind string,
 	timeout time.Duration) bool {
+	ok, _ := captureStatus(ctx, identity, event, kind, timeout)
+	return ok
+}
+
+func captureStatus(ctx context.Context, identity localservice.Identity, event hosthook.Event, kind string,
+	timeout time.Duration) (bool, bool) {
 	client, err := localservice.NewClient(identity, "host_state", timeout)
 	if err != nil {
-		return false
+		return false, false
 	}
 	defer client.Close()
 	payload, err := event.HostStatePayload(kind)
 	if err != nil {
-		return false
+		return false, false
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
-		return false
+		return false, false
 	}
 	var request map[string]any
 	if err := json.Unmarshal(raw, &request); err != nil {
-		return false
+		return false, false
 	}
 	bounded, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	response, err := client.SubmitHostState(bounded, event.SessionID, request)
-	return err == nil && response["ok"] == true
+	return err == nil && response["ok"] == true, response["replayed"] == false
+}
+
+func codexReview(raw []byte, accepted, fresh bool) bool {
+	if os.Getenv("UM_MEM_STOP_REVIEW") != "1" {
+		return false
+	}
+	var payload struct {
+		Active *bool `json:"stop_hook_active"`
+	}
+	return accepted && fresh && json.Unmarshal(raw, &payload) == nil && payload.Active != nil && !*payload.Active
 }
 
 func run(args []string, input io.Reader, output io.Writer) error {
@@ -255,8 +271,13 @@ func runCodex(raw []byte, cwd string, selected options, output io.Writer) error 
 			if event.EventName == "UserPromptSubmit" {
 				timeout = 8 * time.Second
 			}
-			if !capture(context.Background(), identity, event, kind, timeout) {
+			accepted, fresh := captureStatus(context.Background(), identity, event, kind, timeout)
+			if !accepted {
 				errorText = "local service host-state scheduling failed"
+			}
+			if eventName == "Stop" && codexReview(raw, accepted, fresh) {
+				return json.NewEncoder(output).Encode(map[string]any{"decision": "block", "reason": reviewGuidance +
+					" Optionally use memory_view to review project context. No write is required."})
 			}
 			if event.EventName == "UserPromptSubmit" {
 				var payload map[string]any

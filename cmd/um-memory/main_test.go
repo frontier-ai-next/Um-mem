@@ -21,6 +21,25 @@ import (
 	"github.com/frontier-ai-next/Um-mem/memory"
 )
 
+func TestMemoryViewCommand(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "view.json")
+	for _, input := range []string{`{"action":"apply","view":{"search_percent":100},"expected_revision":0}`, `{"action":"inspect"}`} {
+		if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		var output bytes.Buffer
+		err := run(t.Context(), []string{"memory-view", "--repo-root", root, "--workspace", "lab", "--backend", "mnemosyne", "--session-id", "first", "--project-id", "project", "--request-file", path}, &output)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var result map[string]any
+		if err := json.Unmarshal(output.Bytes(), &result); err != nil || result["ok"] != true || result["revision"] != float64(1) {
+			t.Fatalf("CLI view: %s %v", output.String(), err)
+		}
+	}
+}
+
 func TestCommandRebuildsSelectedIndex(t *testing.T) {
 	var output bytes.Buffer
 	if err := run(context.Background(), []string{"rebuild-indexes", "--repo-root", t.TempDir(),

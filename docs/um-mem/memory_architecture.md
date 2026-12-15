@@ -19,8 +19,9 @@ are bounded by scope and token budget. Maintenance should identify overloaded
 leaves and redundant records for the agent to resolve, not leave them to grow
 unnoticed.
 
-**Implemented versus missing:** Codex and Claude Code can now request one
-same-agent review at `Stop` when their native hooks run. Codex's prompt hook
+Codex and Claude Code can request one same-agent review at `Stop` when their
+native hooks run. Codex lets the turn end by default. To enable the extra
+review, set `UM_MEM_STOP_REVIEW=1` for its hook. Codex's prompt hook
 reads bounded scoped context. Hermes supplies native pre-round context and
 agent guidance. A tools-only MCP
 connection cannot guarantee that the host asks for review, captures exact

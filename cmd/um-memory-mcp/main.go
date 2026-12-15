@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/frontier-ai-next/Um-mem/internal/engine"
+	"github.com/frontier-ai-next/Um-mem/internal/hosthook"
 	"github.com/frontier-ai-next/Um-mem/internal/mcpserver"
 	"github.com/frontier-ai-next/Um-mem/internal/protocolstdout"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -51,5 +52,14 @@ func run(ctx context.Context, args []string) error {
 		return err
 	}
 	defer selected.Close()
+	if os.Getenv("UM_MEM_MANAGED_CONFIG") == "um-memory" && os.Getenv("UM_MEM_PROJECT_ID") == "" {
+		if cwd, err := os.Getwd(); err == nil {
+			if project, err := hosthook.ProjectIdentity(cwd); err == nil {
+				if err := os.Setenv("UM_MEM_PROJECT_ID", project); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	return mcpserver.New(selected, *workspace, *backend).Run(ctx, &mcp.StdioTransport{})
 }

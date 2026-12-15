@@ -30,6 +30,34 @@ func hookInput(t *testing.T, event string) string {
 	return string(raw)
 }
 
+func TestCodexStopReviewRequiresExplicitOptIn(t *testing.T) {
+	for _, value := range []string{"", "0", "false", "invalid"} {
+		t.Setenv("UM_MEM_STOP_REVIEW", value)
+		if codexReview([]byte(`{"stop_hook_active":false}`), true, true) {
+			t.Fatalf("unexpected continuation for UM_MEM_STOP_REVIEW=%q", value)
+		}
+	}
+}
+
+func TestCodexStopReviewRequiresFirstSupportedBoundary(t *testing.T) {
+	t.Setenv("UM_MEM_STOP_REVIEW", "1")
+	for _, tt := range []struct {
+		raw                   string
+		accepted, fresh, want bool
+	}{
+		{`{"stop_hook_active":false}`, true, true, true},
+		{`{"stop_hook_active":true}`, true, true, false},
+		{`{"stop_hook_active":false}`, true, false, false},
+		{`{"stop_hook_active":false}`, false, true, false},
+		{`{}`, true, true, false},
+		{`{"stop_hook_active":"false"}`, true, true, false},
+	} {
+		if got := codexReview([]byte(tt.raw), tt.accepted, tt.fresh); got != tt.want {
+			t.Fatalf("unexpected stop decision %+v", tt)
+		}
+	}
+}
+
 func TestCodexHookFailsOpenWhenServiceIsUnavailable(t *testing.T) {
 	var output bytes.Buffer
 	err := run([]string{"--host", "codex", "--repo-root", t.TempDir()},

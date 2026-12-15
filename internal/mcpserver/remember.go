@@ -239,6 +239,9 @@ func RememberPayload(ctx context.Context, selected *engine.Engine, args Remember
 
 func mcpHostLineage() map[string]string {
 	sessionID := strings.TrimSpace(os.Getenv("UM_MEM_SESSION_ID"))
+	if sessionID == "" && os.Getenv("UM_MEM_MANAGED_CONFIG") == "um-memory" {
+		sessionID = strings.TrimSpace(os.Getenv("CODEX_THREAD_ID"))
+	}
 	if sessionID == "" || sessionID == "default" || sessionID == "host-mcp" {
 		generated, err := newOperationID()
 		if err == nil {

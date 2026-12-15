@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"reflect"
 
@@ -25,26 +26,55 @@ func (index *Index) Scope() (workspaceID, profileID string) {
 	return index.workspaceID, index.profileID
 }
 
-const projectionRowsQuery = `SELECT b.payload_json, COALESCE(o.store,''),
+const projectionColumns = `SELECT b.payload_json, COALESCE(o.store,''),
 		COALESCE(o.status,''), COALESCE(n.native_id,''), COALESCE(o.commit_revision,0),
-		COALESCE(t.is_current,0)
-		FROM blocks b
+		COALESCE(t.is_current,0) `
+const projectionJoins = `
 		LEFT JOIN memory_temporal_index t ON t.workspace_id=b.workspace_id AND t.block_id=b.block_id
 		LEFT JOIN write_outbox o ON o.commit_revision=(
 			SELECT max(commit_revision) FROM write_outbox WHERE block_id=b.block_id)
 		LEFT JOIN write_outbox_native_refs n ON n.commit_revision=o.commit_revision
-		WHERE b.workspace_id=? ORDER BY b.block_id`
+		WHERE b.workspace_id=?`
+
+const projectionRowsQuery = projectionColumns + "FROM blocks b" + projectionJoins + " ORDER BY b.block_id"
+
+// Keep the small ID set outermost. Otherwise SQLite may choose a scan of all
+// workspace entries in idx_blocks_workspace even for a single pin.
+const selectedProjectionQuery = `WITH requested(id) AS (SELECT value FROM json_each(?)),
+		selected(id) AS (SELECT id FROM requested
+		UNION SELECT h.block_id FROM requested r
+		CROSS JOIN memory_temporal_index t ON t.block_id=r.id
+		JOIN canonical_heads h ON h.workspace_id=t.workspace_id AND h.canonical_key_sha256=t.canonical_key_sha256
+		WHERE t.workspace_id=?) ` + projectionColumns +
+	"FROM selected s CROSS JOIN blocks b ON b.block_id=s.id" + projectionJoins + " ORDER BY b.block_id"
 
 // ProjectionRows supplies selected-backend recall with its canonical identity
 // and journal state. Pending rows are deliberately included so native recall
 // can fail closed for an affected logical block.
 func (index *Index) ProjectionRows(ctx context.Context) ([]ProjectionRow, error) {
+	return index.projectionRows(ctx, projectionRowsQuery, index.workspaceID)
+}
+
+// ProjectionRowsForIDs reads only the named revisions and their current heads.
+// Resolve both in the same snapshot so pinned references can follow corrections.
+func (index *Index) ProjectionRowsForIDs(ctx context.Context, ids []string) ([]ProjectionRow, error) {
+	if len(ids) == 0 {
+		return []ProjectionRow{}, nil
+	}
+	data, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	return index.projectionRows(ctx, selectedProjectionQuery, string(data), index.workspaceID, index.workspaceID)
+}
+
+func (index *Index) projectionRows(ctx context.Context, query string, args ...any) ([]ProjectionRow, error) {
 	tx, err := index.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, projectionRowsQuery, index.workspaceID)
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

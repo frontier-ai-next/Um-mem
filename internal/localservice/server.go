@@ -41,7 +41,8 @@ const (
 )
 
 var mutationTools = map[string]bool{
-	"observe": true, "remember": true, "amend": true, "promote": true,
+	"acknowledge_view": true,
+	"observe":          true, "remember": true, "amend": true, "promote": true,
 	"create_block": true, "convert_block_to_index": true, "amend_block": true,
 	"move_block": true, "archive_block": true, "revive_block": true,
 	"delete_block": true, "split_block": true, "merge_blocks": true,
@@ -84,6 +85,7 @@ type Dispatcher func(context.Context, Caller, string, map[string]any) map[string
 
 type lease struct {
 	role                 string
+	viewReceipts         bool
 	sessionID            string
 	lineage              Lineage
 	expires              time.Time
@@ -302,6 +304,11 @@ func (server *Server) issueLease(request map[string]any) map[string]any {
 		return failure("local service session identity rejected")
 	}
 	provided, ok := request["capabilities"].([]any)
+	// Preserve the exact pre-view host contract during rolling upgrades.
+	// A legacy lease cannot acknowledge a receipt.
+	if role == "host_hook" && len(capabilities) > 0 && capabilities[0] == "acknowledge_view" && len(provided) == len(capabilities)-1 {
+		capabilities = capabilities[1:]
+	}
 	if !ok || len(provided) != len(capabilities) {
 		return failure("local service capabilities mismatch")
 	}
@@ -363,7 +370,8 @@ func (server *Server) issueLease(request map[string]any) map[string]any {
 		return failure("local service is draining")
 	}
 	server.leases[token] = lease{role: role, sessionID: strings.TrimSpace(sessionID), lineage: lineage,
-		expires: server.now().Add(LeaseTTL), policyBundleRevision: policyRevision,
+		viewReceipts: slices.Contains(capabilities, "acknowledge_view"),
+		expires:      server.now().Add(LeaseTTL), policyBundleRevision: policyRevision,
 		catalogRevision: catalogRevision}
 	for key, entry := range server.leases {
 		if !entry.expires.After(server.now()) {
@@ -446,7 +454,7 @@ func (server *Server) call(ctx context.Context, request map[string]any) map[stri
 		return failure("local service session identity rejected")
 	}
 	tool, ok := request["tool"].(string)
-	if !ok || !slices.Contains(server.capabilities[entry.role], tool) || tool == "host_state" {
+	if !ok || !slices.Contains(server.capabilities[entry.role], tool) || tool == "host_state" || tool == "acknowledge_view" && !entry.viewReceipts {
 		return failure("local service caller role is not allowed for tool")
 	}
 	arguments, ok := request["arguments"].(map[string]any)

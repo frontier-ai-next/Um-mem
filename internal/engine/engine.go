@@ -451,10 +451,11 @@ func (engine *Engine) Recall(ctx context.Context, plan memory.RecallPlan) (recor
 		}
 		records = store.FitRecallTokenBudget(engine.hybridRank(ctx, plan.Query, records, limit, dense), plan.MaxTokens)
 	}
-	if withdrawn, werr := engine.WithdrawnIDs(ctx); werr == nil {
-		records = markWithdrawn(records, withdrawn)
+	withdrawn, err := engine.index.SupersededAmong(ctx, records)
+	if err != nil {
+		return nil, err
 	}
-	return records, nil
+	return markWithdrawn(records, withdrawn), nil
 }
 
 func filterMetadataFacets(records []memory.MemoryRecord, facets map[string][]string) []memory.MemoryRecord {

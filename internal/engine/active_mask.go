@@ -26,6 +26,7 @@ type ActiveMaskResolution struct {
 	Mask                    *memory.ActiveMemoryMask
 	Records                 []memory.MemoryRecord
 	RecordIDs               []string
+	ExplicitPins            map[string]bool
 	Status                  string
 	ScopeValidationResult   string
 	RefreshReason           string
@@ -178,7 +179,23 @@ func (engine *Engine) ResolveActiveMask(ctx context.Context, request ActiveMaskR
 			return result, nil
 		}
 	}
-	rows, err := engine.index.ProjectionRows(ctx)
+	blocks := mask.SelectedBlockIDs
+	ids := append([]string{}, mask.PinnedRecordIDs...)
+	if len(mask.Selectors) > 0 {
+		blocks = nil
+		for _, selector := range mask.Selectors {
+			if selector.SelectorType == "pinned_records" {
+				ids = append(ids, selector.RecordIDs...)
+			} else {
+				blocks = append(blocks, selector.BlockID)
+			}
+		}
+	}
+	members, err := engine.index.RecordIDsForLogicalBlocks(ctx, blocks)
+	if err != nil {
+		return result, err
+	}
+	rows, err := engine.index.ProjectionRowsForIDs(ctx, append(ids, members...))
 	if err != nil {
 		return result, err
 	}
@@ -208,10 +225,17 @@ func (engine *Engine) ResolveActiveMask(ctx context.Context, request ActiveMaskR
 		}
 	}
 	selectedIDs := append([]string{}, mask.PinnedRecordIDs...)
+	explicit := map[string]bool{}
+	for _, id := range mask.PinnedRecordIDs {
+		explicit[id] = true
+	}
 	for _, selector := range selectors {
 		switch selector.SelectorType {
 		case "pinned_records":
 			selectedIDs = append(selectedIDs, selector.RecordIDs...)
+			for _, id := range selector.RecordIDs {
+				explicit[id] = true
+			}
 		case "backend_query":
 			plan := memory.NewRecallPlan(selector.Query)
 			plan.WorkspaceID, plan.ProfileID = engine.config.WorkspaceID, engine.config.ProfileID
@@ -287,6 +311,7 @@ func (engine *Engine) ResolveActiveMask(ctx context.Context, request ActiveMaskR
 	for _, item := range mask.Priorities {
 		priorities[item.BlockID] = item.Priority
 	}
+	result.ExplicitPins = map[string]bool{}
 	for _, id := range selectedIDs {
 		row, exists := byID[id]
 		if !exists {
@@ -296,7 +321,12 @@ func (engine *Engine) ResolveActiveMask(ctx context.Context, request ActiveMaskR
 			row = head
 		}
 		record := row.Record
-		if seen[record.BlockID] || row.Status != "committed" || row.Backend != engine.recordNativeStore(row.Record) ||
+		// Track the resolved head even when a broad selector also found it.
+		// Only records that survive the ordinary mask gates can be delivered.
+		if explicit[id] {
+			result.ExplicitPins[record.BlockID] = true
+		}
+		if !row.Current || seen[record.BlockID] || row.Status != "committed" || row.Backend != engine.recordNativeStore(row.Record) ||
 			record.Status == "expired" ||
 			record.BlockMembership == nil || !selected[record.BlockMembership.PrimaryBlockID] ||
 			!memory.EligibleForRecall(record, plan, time.Now().UTC()) {

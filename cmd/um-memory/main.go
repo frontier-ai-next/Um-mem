@@ -141,6 +141,7 @@ const usageText = `um-memory — локальный рантайм памяти 
   dashboard [--no-browser|--stop]         локальная панель
   agent-topics --request-file FILE       поиск или создание смысловой ветки
   complete-decision --request-file FILE  сопоставить прогноз с наблюдением
+  memory-view --project-id ID --session-id ID --request-file FILE  посмотреть и изменить контекст проекта
   learning-turns                         решения, применение записей и измеренные исходы
   install-mcp --host claude|codex|hermes  регистрация MCP-сервера
   mcp-status --host <h>
@@ -160,7 +161,7 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	}
 	command := args[0]
 	switch command {
-	case "dsh-focus", "agent-topics", "complete-decision", "learning-turns":
+	case "dsh-focus", "agent-topics", "complete-decision", "learning-turns", "memory-view":
 	case "dashboard", "install-mcp", "mcp-status", "catalog", "health", "profile-report", "rebuild-indexes", "block-map", "memory-map", "obsidian-export", "export-obsidian", "expand-block", "navigation-envelope", "prospective-create", "prospective-get", "prospective-transition", "prospective-apply", "prospective-candidates", "prospective-intervention", "prospective-telemetry", "record-decision", "record-usage", "decision-trace", "record-outcome-credit", "outcome-credits", "operator-report", "observe-runtime-cost", "explain-recall", "deep-read", "erase", "pending-topology-evolutions", "abort-topology-evolution", "resume-topology-evolution", "split-block", "merge-blocks", "observe-maintenance", "add-edge", "export-graph", "create-block", "amend-block", "convert-block-to-index", "protect-block", "repair-protected-block-parent", "archive-block", "expire-due-blocks", "revive-block", "archive-session-block", "revive-session-block", "set-session-block-expiry", "move-block", "delete-block", "forget", "deprecate", "rollback", "amend", "verification-subject", "promote", "consolidate-observations", "commit-working-checkpoint", "remember-candidate", "operation-status", "projection-barrier", "put-root", "put-successor", "read-record", "recall", "recent", "list-records", "neighbors", "auto-link", "memory-stats", "stable-id", "promotion-candidates", "contradictions", "consolidation", "export-jsonl", "import-jsonl", "approve", "graph-report", "weave-blocks", "purge", "reconcile":
 	default:
 		return fmt.Errorf("unsupported command %q", command)
@@ -205,6 +206,9 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	edgeTypes := flags.String("edge-types", "", "comma-separated edge types for neighbors")
 	neighborLimit := flags.Int("neighbor-limit", 12, "neighbors result limit")
 	autoLinkOn := flags.Bool("auto-link", true, "attach a related_to edge after a candidate write")
+	suggestLink := flags.Bool("suggest-link", false, "only suggest a related record, without adding an edge")
+	viewProject := flags.String("project-id", os.Getenv("UM_MEM_PROJECT_ID"), "host project for memory-view")
+	viewSession := flags.String("session-id", os.Getenv("UM_MEM_SESSION_ID"), "host session for memory-view")
 	linkThreshold := flags.Float64("link-threshold", 0.12, "minimum lexical similarity for auto-link")
 	conflictThreshold := flags.Float64("conflict-threshold", 0.55, "minimum similarity for a contradiction pair")
 	confirmConsolidation := flags.Bool("confirm-consolidation", false, "required together with --apply: retirement is irreversible from the caller side")
@@ -445,6 +449,16 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 			return err
 		}
 		return encoder.Encode(turns)
+	case "memory-view":
+		var request mcpserver.MemoryViewArgs
+		if err := readJSONFile(*requestFile, &request); err != nil {
+			return err
+		}
+		result, err := mcpserver.MemoryViewPayload(ctx, selected, request, *viewProject, *viewSession, os.Getenv("UM_MEM_TASK_ID"))
+		if err != nil {
+			return err
+		}
+		return encoder.Encode(result)
 	case "complete-decision":
 		var completion engine.CompleteDecisionRequest
 		if err := readJSONFile(*requestFile, &completion); err != nil {
@@ -952,9 +966,13 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 		if err != nil {
 			return err
 		}
-		if *autoLinkOn && result.Saved && result.RecordID != "" {
+		if (*autoLinkOn || *suggestLink) && result.Saved && result.RecordID != "" {
 			// Best-effort: a missing neighbour must never fail a durable write.
-			if link, linkErr := selected.AutoLink(ctx, result.RecordID, *linkThreshold); linkErr == nil {
+			linker := selected.AutoLink
+			if *suggestLink {
+				linker = selected.SuggestLink
+			}
+			if link, linkErr := linker(ctx, result.RecordID, *linkThreshold); linkErr == nil {
 				result.AutoLink = link
 			}
 		}
@@ -963,7 +981,11 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 		if strings.TrimSpace(*recordID) == "" {
 			return errors.New("--record-id is required for auto-link")
 		}
-		payload, err := selected.AutoLink(ctx, *recordID, *linkThreshold)
+		linker := selected.AutoLink
+		if *suggestLink {
+			linker = selected.SuggestLink
+		}
+		payload, err := linker(ctx, *recordID, *linkThreshold)
 		if err != nil {
 			return err
 		}

@@ -6,8 +6,10 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 
+	"github.com/frontier-ai-next/Um-mem/internal/store"
 	"github.com/frontier-ai-next/Um-mem/memory"
 )
 
@@ -17,6 +19,14 @@ import (
 // a flat list. Similarity here is lexical on purpose: it is cheap, stable across
 // embedding models, and explainable ("these two share terms").
 func (engine *Engine) AutoLink(ctx context.Context, recordID string, threshold float64) (map[string]any, error) {
+	return engine.findLink(ctx, recordID, threshold, true)
+}
+
+func (engine *Engine) SuggestLink(ctx context.Context, recordID string, threshold float64) (map[string]any, error) {
+	return engine.findLink(ctx, recordID, threshold, false)
+}
+
+func (engine *Engine) findLink(ctx context.Context, recordID string, threshold float64, apply bool) (map[string]any, error) {
 	id := strings.TrimSpace(recordID)
 	if id == "" {
 		return nil, errors.New("auto-link requires a record id")
@@ -46,13 +56,34 @@ func (engine *Engine) AutoLink(ctx context.Context, recordID string, threshold f
 	}
 
 	targetTokens := tokenSet(target.Title + " " + target.Content)
+	scope, err := target.ScopeKey()
+	if err != nil {
+		return nil, err
+	}
 	bestID, bestScore := "", 0.0
+	plan := memory.NewRecallPlan("")
+	plan.WorkspaceID, plan.ProfileID = engine.Scope()
+	plan.ScopeChain, plan.RunID, plan.IncludeCandidates = []string{scope}, target.RunID, true
+	withdrawn := retractedTargets(records, edges)
+	if withdrawn[id] || !memory.EligibleForRecall(target, plan, time.Now().UTC()) {
+		return nil, errors.New("link target unavailable")
+	}
 	for _, candidate := range records {
+		if withdrawn[candidate.BlockID] || !memory.EligibleForRecall(candidate, plan, time.Now().UTC()) {
+			continue
+		}
 		if candidate.BlockID == id || candidate.Status == "retracted" || candidate.Status == "superseded" || candidate.Kind == "episode" {
 			continue
 		}
 		score := similarity(target.Title, targetTokens, candidate.Title, tokenSet(candidate.Title+" "+candidate.Content))
 		if score > bestScore {
+			check, err := engine.index.ValidateDependencies(ctx, candidate.BlockID, store.DependencyOptions{})
+			if err != nil {
+				return nil, err
+			}
+			if check.Status != "valid" {
+				continue
+			}
 			bestScore, bestID = score, candidate.BlockID
 		}
 	}
@@ -60,6 +91,9 @@ func (engine *Engine) AutoLink(ctx context.Context, recordID string, threshold f
 		return map[string]any{"ok": true, "linked": false, "record_id": id, "best_score": bestScore}, nil
 	}
 
+	if !apply {
+		return map[string]any{"ok": true, "linked": false, "suggested": true, "record_id": id, "dst_id": bestID, "edge_type": "related_to", "score": bestScore}, nil
+	}
 	weight, _ := json.Number(trimFloat(bestScore)).Float64()
 	edge := memory.EdgeRecord{
 		SrcID: id, DstID: bestID, EdgeType: "related_to",

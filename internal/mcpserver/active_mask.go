@@ -17,6 +17,8 @@ type GetActiveMaskArgs struct {
 }
 
 type ResolveActiveMaskArgs struct {
+	ProjectView      bool     `json:"project_view,omitempty"`
+	PromptQuery      string   `json:"prompt_query,omitempty"`
 	MaskID           string   `json:"mask_id,omitempty"`
 	ExpectedRevision *int     `json:"expected_revision,omitempty"`
 	MaxTokens        *int     `json:"max_tokens,omitempty"`
@@ -169,6 +171,26 @@ func hostActiveScopeChain(workspaceID string, lineage map[string]string, request
 
 func ActiveMaskPayload(ctx context.Context, selected *engine.Engine, args ResolveActiveMaskArgs,
 	workspaceID, backendID, sessionID, taskID string, scopeChain []string) (map[string]any, error) {
+	if args.ProjectView {
+		if len(scopeChain) != 1 || !strings.HasPrefix(scopeChain[0], "project:") || args.MaskID != "" || args.ExpectedRevision != nil {
+			return nil, errors.New("project view requires exactly the bound project and current mask")
+		}
+		reader, err := selected.ProjectReader(strings.TrimPrefix(scopeChain[0], "project:"), sessionID, args.PromptQuery)
+		if err != nil {
+			return nil, err
+		}
+		version, err := reader.Version(ctx, 0)
+		if err != nil {
+			return nil, err
+		}
+		if !version.View.Disabled {
+			budget, err := viewBudget(args.MaxTokens)
+			if err != nil {
+				return nil, err
+			}
+			return deliverView(ctx, selected, reader, version, taskID, budget)
+		}
+	}
 	resolved, err := selected.ResolveActiveMask(ctx, engine.ActiveMaskRequest{
 		MaskID: args.MaskID, ExpectedRevision: args.ExpectedRevision, MaxTokens: args.MaxTokens,
 		SessionID: sessionID, TaskID: taskID, ScopeChain: scopeChain})

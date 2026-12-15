@@ -178,7 +178,11 @@ export default Plugin.define({
       if (!config.maxTokens) return;
       event.system.push({ type: "text", text: "Active context covers this project only. Subtask changes aren't detectable: if focus no longer applies, call transition_active_mask with a reason and select new focus; keep it if relevant. At completion choose: sourced lasting fact, explicitly unverified hypothesis, or nothing. For project facts, decisions, or hypotheses, use stable_project_facts, decisions_and_contracts, project_ideas, or reflection_candidates; this adapter routes them to matching project twins. Recall old workspace records explicitly; passive recall does not activate focus." });
       try {
+        const latest = event.messages?.slice().reverse().find((message) => message.role === "user");
+        const prompt = latest?.content.flatMap((part) => part.type === "text" ? [part.text] : []).join("\n") ?? "";
         const result = await call(event.sessionID, "resolve_active_mask", {
+          project_view: true,
+          prompt_query: Array.from(prompt.trim()).slice(0, 2048).join(""),
           max_tokens: config.maxTokens,
         }, undefined, 10_000);
         const text = result.content.filter((part) => part.type === "text").map((part) => part.text).join("\n");

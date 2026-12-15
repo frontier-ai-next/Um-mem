@@ -36,7 +36,9 @@ func New(selected *engine.Engine, workspaceID, backendID string) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "um_mem", Version: "go-port"}, &mcp.ServerOptions{
 		Instructions: "UM-MEM is advisory memory. Consult the bundled organize-memory-topology skill when available. " +
 			"Inspect existing topics with block_map, reuse a suitable leaf, and choose your own topic names " +
-			"when using create_block. Keep sources with durable notes and give remember the chosen leaf ID.",
+			"when using create_block. Keep sources with durable notes and give remember the chosen leaf ID. " +
+			"Use memory_view to preview project context. Keep recurring notes in focus and occasional notes in on_request. " +
+			"Inspect and expand on_request notes when relevant, or pin them for a task. You can leave memory unchanged.",
 	})
 	addHealthTool(server, selected, workspaceID, backendID)
 	mcp.AddTool(server, &mcp.Tool{
@@ -140,5 +142,6 @@ func New(selected *engine.Engine, workspaceID, backendID string) *mcp.Server {
 	addWorkingSetTool(server, selected, workspaceID, backendID)
 	addRememberToolForHost(server, selected, workspaceID, backendID, lineage)
 	addActiveMaskTools(server, selected, workspaceID, backendID, lineage)
+	addMemoryViewTool(server, selected, workspaceID, backendID, lineage)
 	return server
 }

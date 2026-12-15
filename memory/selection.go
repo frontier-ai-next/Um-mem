@@ -86,6 +86,11 @@ func inStrings(value string, values []string) bool {
 	return false
 }
 
+// EligibleAcrossRuns also checks candidate portability in the creating run.
+func EligibleAcrossRuns(record MemoryRecord, plan RecallPlan, now time.Time) bool {
+	return (record.Status != "candidate" || record.crossRunCandidateAllowed()) && EligibleForRecall(record, plan, now)
+}
+
 // EligibleForRecall is the safety filter applied after a selected backend has
 // returned its native-ranked candidates. It never grants authority.
 func EligibleForRecall(record MemoryRecord, plan RecallPlan, now time.Time) bool {

@@ -9,7 +9,7 @@ import (
 // WithdrawnIDs reports records covered by a retraction. Retraction is stored as a
 // successor record plus a `supersedes` edge, so the original keeps its candidate
 // status. Every consumer that reads only the status would treat a withdrawn
-// record as live; this is the single place that answers the question.
+// record as live. Native recall uses the bounded SupersededAmong equivalent.
 func (engine *Engine) WithdrawnIDs(ctx context.Context) (map[string]bool, error) {
 	records, edges, _, err := engine.index.ExportGraphSnapshot(ctx)
 	if err != nil {

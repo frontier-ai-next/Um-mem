@@ -35,7 +35,10 @@ Inspect the existing tree, synopses, graph links, active mask, and advisory main
 - Treat machine observations as facts only. Decide from the actual memory content whether to amend, move, split, merge, archive, consolidate, or relink, then use an explicit typed operation.
 - Require exact record mappings and revisions for structural mutations. Preserve sources and provenance.
 - For large chosen splits, author every record's destination in bounded batches and persist the full mapping before native publication. Unassigned records never receive an automatic default. Distinguish exact record IDs from leaf IDs; the native service checks record revisions.
-- Put automatically recurring context in the active mask. Use recall for temporary access to passive memory.
+- Keep task focus in the active mask. Use recall for temporary access. For recurring project context, you can inspect `memory_view`, preview a change against a different task, and apply it with the current revision. Check what it displaces. Leave it unchanged when that works better.
+- A fact can stay true across tasks and matter only occasionally. You can move its reference from `focus` to `on_request`. Give the note a short title explaining when to open it. Inspect `on_request_index`, expand it once or explicitly pin it in the current task mask. An unrelated prompt or a topic-wide mask never constitutes that choice.
+- If an item distracted you, replay the event with just the item's `record` to see the same context without it. You can record a `distracting` review. Only change the saved view when the evidence warrants it.
+- Write a short overview as an ordinary project note and link it to exact originals with `derived_from`. Preserve exceptions. A view can follow a correction or pin a revision. Use expand for witnesses and replay to compare presentations. Frequency of display supplies no evidence of success.
 - Treat session and task IDs as scope and provenance. Do not create a visible session or project block unless its meaning warrants one.
 - Keep memory advisory: a failed recall or mask materialization must not block the host task.
 - Do not require standard branch names, a project level, or a domain taxonomy.

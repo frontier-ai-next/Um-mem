@@ -38,6 +38,56 @@ func decodeGraphRows(rows *sql.Rows, workspaceID string) ([]memory.EdgeRecord, e
 	return result, rows.Err()
 }
 
+// SupersededAmong checks incoming replacements only for the native hits.
+// Reuse the canonical visibility barrier for both endpoints in one snapshot.
+func (index *Index) SupersededAmong(ctx context.Context, hits []memory.MemoryRecord) (map[string]bool, error) {
+	withdrawn := map[string]bool{}
+	if len(hits) == 0 {
+		return withdrawn, nil
+	}
+	tx, err := index.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, hit := range hits {
+		if hit.WorkspaceID != index.workspaceID || hit.ProfileID != index.profileID {
+			continue
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT src_id,dst_id,edge_type,payload_json FROM edges
+			WHERE workspace_id=? AND dst_id=? AND edge_type='supersedes'`, index.workspaceID, hit.BlockID)
+		if err != nil {
+			return nil, err
+		}
+		edges, err := decodeGraphRows(rows, index.workspaceID)
+		closeErr := rows.Close()
+		if err != nil || closeErr != nil {
+			return nil, errors.Join(err, closeErr)
+		}
+		if len(edges) == 0 {
+			continue
+		}
+		target, err := index.readStoredRecordTx(ctx, tx, hit.BlockID)
+		if err != nil {
+			return nil, err
+		}
+		if target == nil {
+			continue
+		}
+		for _, edge := range edges {
+			source, err := index.readStoredRecordTx(ctx, tx, edge.SrcID)
+			if err != nil {
+				return nil, err
+			}
+			if source != nil {
+				withdrawn[hit.BlockID] = true
+				break
+			}
+		}
+	}
+	return withdrawn, tx.Commit()
+}
+
 // EdgesFor returns scoped links touching a visible record or index node.
 func (index *Index) EdgesFor(ctx context.Context, id string) ([]memory.EdgeRecord, error) {
 	if strings.TrimSpace(id) == "" {
